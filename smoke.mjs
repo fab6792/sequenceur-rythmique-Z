@@ -9,7 +9,7 @@ const BASE = process.env.APP_URL || "http://127.0.0.1:8080/index.html";
 const erreurs = [];
 let echec = false;
 
-const navigateur = await chromium.launch();
+const navigateur = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
 const page = await navigateur.newPage();
 
 page.on("pageerror", (err) => erreurs.push("pageerror: " + String(err)));
@@ -802,6 +802,73 @@ try {
     console.log("v1.8.9 OK — partition : continu + pointillé par groupe de 2 ; pastilles de l'analyseur en degrés (suivent la lecture, repli n° de case).");
 } catch (e) {
     console.error("ÉCHEC : partition pointillée / pastilles en degrés : " + e.message);
+    echec = true;
+}
+
+// 20. v1.8.10 — défilement automatique : la vue suit la mesure jouée (lissé, systématique, sans bouton)
+try {
+    await page.goto(BASE, { waitUntil: "load", timeout: 30000 });
+    await page.waitForFunction(
+        () => document.querySelector("#mesuresContainer") && document.querySelector("#mesuresContainer").children.length > 0,
+        { timeout: 15000 }
+    );
+    if (await page.$("#btnSuiviLecture")) {
+        throw new Error("bouton de suivi présent alors que le suivi est systématique (choix utilisateur)");
+    }
+    // le bloc précédent a replié le panneau réglages (état persisté) : le rouvrir
+    // pour atteindre le sélecteur « Longueur totale »
+    await page.evaluate(() => {
+        localStorage.removeItem("settingsPanelCollapsed");
+        const panel = document.getElementById("panelSettings");
+        if (panel) panel.classList.remove("is-collapsed");
+    });
+    await page.waitForTimeout(200);
+    await page.selectOption("#selectNbMesures", "4");
+    await page.waitForTimeout(700);
+    await page.evaluate(() => { changerBoucleDebut(1); changerBoucleFin(4); });
+    await page.waitForTimeout(300);
+    await page.click("#btnCountIn");   // pas de décompte : test plus court
+    await page.waitForTimeout(200);
+    // enregistreur des scrolls (l'app appelle aussi scrollTo(0, y) à 2 arguments ailleurs)
+    await page.evaluate(() => {
+        window.__scrolls = [];
+        const orig = window.scrollTo.bind(window);
+        window.scrollTo = function (...args) {
+            window.__scrolls.push(typeof args[0] === "object" ? args[0] : { top: args[1] });
+            return orig(...args);
+        };
+    });
+    await page.click("#btnPlay");
+    // au lancement, la vue se cale sur M1 (1er appel lissé) ; au premier changement
+    // de mesure (~2 s à 120 BPM), un 2e appel lissé cale la vue sur la mesure 2
+    await page.waitForFunction(() => window.__scrolls.filter(s => s.behavior === "smooth").length >= 2, { timeout: 15000 });
+    const suivi = await page.evaluate(() => ({
+        cibles: window.__scrolls.filter(s => s.behavior === "smooth").map(s => Math.round(s.top)),
+    }));
+    if (suivi.cibles.length < 2 || suivi.cibles[1] <= suivi.cibles[0]) {
+        throw new Error("la vue n'a pas suivi le changement de mesure : " + JSON.stringify(suivi));
+    }
+    // fin de l'animation lissée : la vue doit être posée sur la cible du 2e appel (mesure 2)
+    await page.waitForFunction(
+        (cible) => Math.abs(Math.round(window.scrollY) - cible) <= 10,
+        suivi.cibles[1],
+        { timeout: 5000 }
+    );
+    const scrollYFinal = await page.evaluate(() => Math.round(window.scrollY));
+    await page.evaluate(() => stopperLecture());
+    await page.waitForTimeout(300);
+    const apresArret = await page.evaluate(() => window.__scrolls.filter(s => s.behavior === "smooth").length);
+    if (apresArret !== suivi.cibles.length) {
+        throw new Error("scroll après l'arrêt alors que la vue doit rester en place : " + apresArret);
+    }
+    // reprise : le suivi repart tout seul (systématique — aucun bouton pour le réactiver)
+    await page.evaluate(() => { window.__scrolls = []; });
+    await page.click("#btnPlay");
+    await page.waitForFunction(() => window.__scrolls.filter(s => s.behavior === "smooth").length >= 1, { timeout: 15000 });
+    await page.evaluate(() => stopperLecture());
+    console.log("v1.8.10 OK — vue calée au démarrage (" + suivi.cibles[0] + " px) puis sur la mesure suivante (" + suivi.cibles[1] + " px, posée à " + scrollYFinal + " px) : défilement lissé, systématique, sans bouton, et il repart à la reprise.");
+} catch (e) {
+    console.error("ÉCHEC : défilement automatique des mesures : " + e.message);
     echec = true;
 }
 

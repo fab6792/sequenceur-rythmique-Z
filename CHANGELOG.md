@@ -3,6 +3,15 @@
 Toutes les modifications notables de l'application sont documentées ici.
 La version en tête de fichier déclenche automatiquement la création de la release GitHub correspondante.
 
+## v1.8.10 (2026-12-11)
+
+Le défilement automatique des mesures pendant la lecture (demandé après l'essai de la v1.8.9, variante B de la maquette)
+
+**Suivi de lecture — la vue se cale sur la mesure qui joue**
+- Pendant la lecture, dès que la mesure change, la vue se cale sur la mesure jouée avec un **défilement lissé** — fini de rester calé sur la première mesure quand le morceau en fait plusieurs
+- **Systématique, sans réglage ni bouton** : le suivi est toujours actif ; au **lancement**, la vue se pose sur la 1re mesure de la boucle (décompte 1-2-3-4 inclus) ; à l'**arrêt**, elle reste où elle est
+- Marche dans la **grille comme dans la partition**, et sur mobile ; boucle d'une seule mesure (🔁 Bouclée seule) : rien ne bouge
+
 ## v1.8.9 (2026-11-13)
 
 Deux ajustements issus de l'essai de la v1.8.8 : la partition retrouve une lecture continue, et les pastilles de l'analyseur passent en degrés

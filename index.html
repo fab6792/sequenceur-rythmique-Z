@@ -3,9 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Séquenceur Rythmique v1.8.9</title>
+    <title>Séquenceur Rythmique v1.8.10</title>
     <meta name="description" content="Séquenceur rythmique guitare, métronome et batterie avec horloge Web Audio haute précision." />
-    <meta property="og:title" content="Séquenceur Rythmique v1.8.9" />
+    <meta property="og:title" content="Séquenceur Rythmique v1.8.10" />
     <meta property="og:description" content="Séquenceur rythmique guitare, métronome et batterie avec horloge Web Audio haute précision." />
     <style>
         :root {
@@ -4004,7 +4004,7 @@
     <div class="container">
         <!-- EN-TÊTE PRINCIPAL AVEC SÉLECTEUR DE THÈME & RÉGLAGES -->
         <div class="main-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
-            <h1 style="margin: 0; font-size: 1.55rem; letter-spacing: -0.5px;">🎸 Séquenceur Rythmique <span style="display: inline-block; vertical-align: middle; background: linear-gradient(135deg, #ff9800, #f57c00); color: #fff; padding: 2px 10px; border-radius: 20px; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.5px; box-shadow: 0 2px 6px rgba(245, 124, 0, 0.4);">v1.8.9</span></h1>
+            <h1 style="margin: 0; font-size: 1.55rem; letter-spacing: -0.5px;">🎸 Séquenceur Rythmique <span style="display: inline-block; vertical-align: middle; background: linear-gradient(135deg, #ff9800, #f57c00); color: #fff; padding: 2px 10px; border-radius: 20px; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.5px; box-shadow: 0 2px 6px rgba(245, 124, 0, 0.4);">v1.8.10</span></h1>
             <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
                 <button id="btnHelp" class="btn-v2" onclick="toggleModalAide(true)" title="Guide d'utilisation et aide complète" style="font-size: 0.8rem; padding: 7px 13px; background: #fff; color: #495057; border-color: #ced4da; display: inline-flex; align-items: center; gap: 5px;">
                     <span>❓</span> <span>Aide</span>
@@ -4895,7 +4895,7 @@
             <div style="display: flex; flex-direction: column; gap: 15px;">
                 <!-- v1.8.4 : bandeau de mise à jour du guide -->
                 <div style="background: rgba(33, 150, 243, 0.08); border: 1px dashed #90caf9; padding: 6px 12px; border-radius: 8px; font-size: 0.8rem; color: #1565c0;">
-                    Guide à jour de la <strong>v1.8.9</strong> — <strong>partition : fine ligne pointillée</strong> : la grille garde son espacement par groupes (paires de doubles-croches, croches), et la partition, redevenue continue, marque chaque groupe de 2 cases d'un trait pointillé fin — les barres de temps restent en place. Et dans l'analyseur, les <strong>pastilles du manche affichent le degré</strong> de chaque note dans la lecture choisie (ex. x35333 → 1 · 5 · 7 · 9 · 5, Fa# devient <strong>#11</strong>) — recalculées quand vous choisissez une autre lecture. La section « autres noms possibles » et la bascule <strong>♯ / ♭</strong> restent en place.
+                    Guide à jour de la <strong>v1.8.10</strong> — <strong>défilement automatique</strong> : pendant la lecture, la vue se cale toute seule sur la mesure qui joue (défilement lissé), et se pose sur la 1re mesure de la boucle dès le décompte — plus besoin de scroller à la main quand le morceau fait plusieurs mesures. Les nouveautés v1.8.9 restent en place : <strong>fine ligne pointillée</strong> sur la partition à chaque groupe de 2 cases, et <strong>pastilles du manche en degrés</strong> dans l'analyseur (ex. x35333 → 1 · 5 · 7 · 9 · 5).
                 </div>
                 
                 <!-- SECTION 1 : CRÉATION D'UN RYTHME -->
@@ -5711,6 +5711,24 @@
             btn.setAttribute("aria-pressed", utiliserDecompte ? "true" : "false");
         }
     }
+
+    /* ═══ v1.8.10 — suivi automatique de la mesure jouée ═══
+       Pendant la lecture, dès que le pas visualisé change de mesure, la vue se
+       cale sur la mesure qui démarre (#containerM<num>) avec un défilement
+       lissé. Au lancement, elle se pose sur la 1re mesure de la boucle
+       (décompte inclus) ; à l'arrêt, la vue reste où elle est. Systématique :
+       pas de réglage ni de bouton (choix utilisateur, variante B de la
+       maquette). */
+    let derniereMesureSuivie = 0;
+    function suivreMesureLecture(numMesure) {
+        if (numMesure === derniereMesureSuivie) return;
+        derniereMesureSuivie = numMesure;
+        const boite = document.getElementById("containerM" + numMesure);
+        if (!boite) return;
+        const haut = Math.max(0, boite.getBoundingClientRect().top + window.pageYOffset - 90);
+        window.scrollTo({ top: haut, behavior: "smooth" });
+    }
+    Object.assign(window, { suivreMesureLecture });   // test CI v1.8.10
 
     // --- ACCORDS ET FRÉQUENCES ---
     const CHORDS = {
@@ -9092,6 +9110,8 @@
                     cellule.classList.add("lecture-active");
                 }
                 document.querySelectorAll(`[data-score-index="${indexPas}"]`).forEach(el => el.classList.add("lecture-active"));
+                // v1.8.10 : la vue suit la mesure jouée (défilement lissé, systématique)
+                suivreMesureLecture(Math.floor(indexPas / pasParMesure) + 1);
                 if (declencherFlashMetronome) {
                     flasherCaseMetronome(indexPas);
                 }
@@ -9212,6 +9232,8 @@
             // Démarre au premier pas de la boucle sélectionnée
             indexSequenceur = (boucleDebutMesure - 1) * pasParMesure;
             mesureCompteurGlobal = 1;
+            derniereMesureSuivie = 0;
+            suivreMesureLecture(boucleDebutMesure);   // v1.8.10 : vue sur le début de boucle (décompte visible dessus)
             // Calage du premier temps audio avec une avance de 30ms
             nextStepTime = audioCtx.currentTime + 0.03;
 
@@ -9241,6 +9263,7 @@
         secondsElapsed = 0;
         compteurBouclesSpeedTrainer = 0;
         mesureCompteurGlobal = 1;
+        derniereMesureSuivie = 0;   // v1.8.10 : reset du suivi (la vue reste où elle est)
         document.getElementById("chronoDisplay").textContent = "00:00";
         indexSequenceur = (boucleDebutMesure - 1) * pasParMesure;
         
