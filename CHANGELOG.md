@@ -3,6 +3,17 @@
 Toutes les modifications notables de l'application sont documentées ici.
 La version en tête de fichier déclenche automatiquement la création de la release GitHub correspondante.
 
+## v1.8.11 (2026-12-11)
+
+La pause reprend à la position (demandé après l'essai de la v1.8.10 en ligne)
+
+**Pause ≠ Stop**
+- ▶ pendant la lecture : **pause sur place** — le son s'arrête, mais la vue, le curseur de lecture et le chronomètre de travail restent où ils sont
+- ▶ à nouveau : la lecture **repart à l'endroit exact** où tu t'es mis en pause (plus de retour au début) — le défilement automatique ramène la vue sur la mesure de reprise, puis continue de suivre
+- ⏹ : inchangé — **stop complet** : retour au début de la boucle, chronomètre remis à 00:00
+- La touche **Espace** suit le même schéma (lecture → pause → reprise) ; pendant la pause tu peux éditer librement, la reprise respecte la boucle en cours (même si tu l'as modifiée) et le compteur de tours du Speed Trainer
+- Les statistiques de pratique laissent la séance ouverte pendant une pause (elle se poursuit à la reprise si la pause dure moins de 10 min)
+
 ## v1.8.10 (2026-12-11)
 
 Le défilement automatique des mesures pendant la lecture (demandé après l'essai de la v1.8.9, variante B de la maquette)

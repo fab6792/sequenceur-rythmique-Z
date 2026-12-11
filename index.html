@@ -3,9 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Séquenceur Rythmique v1.8.10</title>
+    <title>Séquenceur Rythmique v1.8.11</title>
     <meta name="description" content="Séquenceur rythmique guitare, métronome et batterie avec horloge Web Audio haute précision." />
-    <meta property="og:title" content="Séquenceur Rythmique v1.8.10" />
+    <meta property="og:title" content="Séquenceur Rythmique v1.8.11" />
     <meta property="og:description" content="Séquenceur rythmique guitare, métronome et batterie avec horloge Web Audio haute précision." />
     <style>
         :root {
@@ -4004,7 +4004,7 @@
     <div class="container">
         <!-- EN-TÊTE PRINCIPAL AVEC SÉLECTEUR DE THÈME & RÉGLAGES -->
         <div class="main-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
-            <h1 style="margin: 0; font-size: 1.55rem; letter-spacing: -0.5px;">🎸 Séquenceur Rythmique <span style="display: inline-block; vertical-align: middle; background: linear-gradient(135deg, #ff9800, #f57c00); color: #fff; padding: 2px 10px; border-radius: 20px; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.5px; box-shadow: 0 2px 6px rgba(245, 124, 0, 0.4);">v1.8.10</span></h1>
+            <h1 style="margin: 0; font-size: 1.55rem; letter-spacing: -0.5px;">🎸 Séquenceur Rythmique <span style="display: inline-block; vertical-align: middle; background: linear-gradient(135deg, #ff9800, #f57c00); color: #fff; padding: 2px 10px; border-radius: 20px; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.5px; box-shadow: 0 2px 6px rgba(245, 124, 0, 0.4);">v1.8.11</span></h1>
             <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
                 <button id="btnHelp" class="btn-v2" onclick="toggleModalAide(true)" title="Guide d'utilisation et aide complète" style="font-size: 0.8rem; padding: 7px 13px; background: #fff; color: #495057; border-color: #ced4da; display: inline-flex; align-items: center; gap: 5px;">
                     <span>❓</span> <span>Aide</span>
@@ -4315,7 +4315,7 @@
 
             <!-- CENTRE : COMMANDES DE LECTURE PRIORITAIRES -->
             <div class="transport-group-center">
-                <button id="btnPlay" class="btn-v2 btn-play btn-transport-play" onclick="basculerLecture()" title="Lancer / Mettre en pause la lecture [Espace]" aria-label="Lecture / pause (Espace)">▶</button>
+                <button id="btnPlay" class="btn-v2 btn-play btn-transport-play" onclick="basculerLecture()" title="Lire / Mettre en pause / Reprendre [Espace] — la reprise garde la position ; ⏹ ramène au début" aria-label="Lecture / pause / reprise (Espace)">▶</button>
                 <button class="btn-v2 btn-stop btn-transport-stop" onclick="stopperLecture()" title="Arrêter la lecture et revenir au début" aria-label="Arrêter la lecture et revenir au début">⏹</button>
                 <button id="btnCountIn" class="btn-v2 btn-toggle active" onclick="toggleDecompte()" title="Activer / Désactiver le décompte 1-2-3-4" aria-label="Décompte 1-2-3-4" aria-pressed="true">⏳</button>
                 <!-- v1.8.2 : tempo à portée de main, synchronisé avec les réglages -->
@@ -4895,7 +4895,7 @@
             <div style="display: flex; flex-direction: column; gap: 15px;">
                 <!-- v1.8.4 : bandeau de mise à jour du guide -->
                 <div style="background: rgba(33, 150, 243, 0.08); border: 1px dashed #90caf9; padding: 6px 12px; border-radius: 8px; font-size: 0.8rem; color: #1565c0;">
-                    Guide à jour de la <strong>v1.8.10</strong> — <strong>défilement automatique</strong> : pendant la lecture, la vue se cale toute seule sur la mesure qui joue (défilement lissé), et se pose sur la 1re mesure de la boucle dès le décompte — plus besoin de scroller à la main quand le morceau fait plusieurs mesures. Les nouveautés v1.8.9 restent en place : <strong>fine ligne pointillée</strong> sur la partition à chaque groupe de 2 cases, et <strong>pastilles du manche en degrés</strong> dans l'analyseur (ex. x35333 → 1 · 5 · 7 · 9 · 5).
+                    Guide à jour de la <strong>v1.8.11</strong> — <strong>pause ≠ stop</strong> : ▶ pendant la lecture met en pause sur place (vue, curseur et chronomètre gelés), ▶ à nouveau reprend à l'endroit exact, ⏹ seul ramène au début de la boucle. Le <strong>défilement automatique</strong> des mesures (v1.8.10) suit la lecture à la reprise comme pendant. Restent en place : la <strong>fine ligne pointillée</strong> sur la partition et les <strong>pastilles du manche en degrés</strong> dans l'analyseur (v1.8.9).
                 </div>
                 
                 <!-- SECTION 1 : CRÉATION D'UN RYTHME -->
@@ -9205,7 +9205,9 @@
 
     async function basculerLecture() {
         if (playing) {
-            stopperLecture();
+            mettreEnPauseLecture();    // v1.8.11 : ▶ pendant la lecture = pause sur place
+        } else if (lectureEnPause) {
+            await reprendreLecture();  // v1.8.11 : ▶ pendant la pause = reprise à la position
         } else {
             await demarrerAudio();
 
@@ -9248,8 +9250,79 @@
         }
     }
 
+    /* ═══ v1.8.11 — PAUSE ≠ STOP ═══
+       ▶ pendant la lecture : pause sur place — la position de reprise est le
+       dernier pas dont le temps audio est passé (même méthode que la
+       re-planification à la volée). ▶ à nouveau : reprise à cet endroit, vue,
+       curseur et chronomètre restés en place. ⏹ (stopperLecture) reste le
+       stop complet : retour au début de la boucle. */
+    let lectureEnPause = false;
+    let pasRepriseLecture = -1;
+
+    function mettreEnPauseLecture() {
+        if (!playing || !audioCtx) return;
+        const maintenant = audioCtx.currentTime;
+        let pasActuel = indexSequenceur;
+        for (let i = pasProgrammesRecents.length - 1; i >= 0; i--) {
+            if (pasProgrammesRecents[i].temps <= maintenant + 0.02) {
+                pasActuel = pasProgrammesRecents[i].indexPas;
+                break;
+            }
+        }
+        pasRepriseLecture = pasActuel;
+        playing = false;
+        lectureEnPause = true;
+        if (schedulerTimerId) {
+            clearInterval(schedulerTimerId);
+            schedulerTimerId = null;
+        }
+        couperToutesVoixGuitare(0.01);
+        couperToutesVoixBatterie(0.01);
+        couperToutesVoixBasse(0.01);
+        pasProgrammesRecents = [];
+        stopperChrono();               // le chronomètre de travail garde sa valeur (gelé)
+        mettreEnPauseStatsLecture();   // v1.4 : séance de pratique laissée ouverte (pas d'archivage)
+        const btnPlay = document.getElementById("btnPlay");
+        if (btnPlay) {
+            btnPlay.textContent = "▶";
+            btnPlay.title = "Reprendre la lecture à la position en pause [Espace]";
+            btnPlay.style.background = "linear-gradient(180deg, #c8e6c9 0%, #81c784 100%)";
+        }
+        // le curseur lecture-active reste affiché : il montre la position de reprise
+    }
+
+    async function reprendreLecture() {
+        if (!lectureEnPause || !audioCtx) return;
+        await demarrerAudio();
+        // Sécurité : la boucle a pu être réduite ou déplacée pendant la pause
+        const pasDebutBoucle = (boucleDebutMesure - 1) * pasParMesure;
+        const pasFinBoucle = boucleFinMesure * pasParMesure;
+        if (pasRepriseLecture < pasDebutBoucle || pasRepriseLecture >= pasFinBoucle) {
+            pasRepriseLecture = pasDebutBoucle;
+        }
+        playing = true;
+        lectureEnPause = false;
+        const btnPlay = document.getElementById("btnPlay");
+        if (btnPlay) {
+            btnPlay.textContent = "⏸";
+            btnPlay.title = "Mettre en pause la lecture [Espace]";
+            btnPlay.style.background = "linear-gradient(180deg, #ffe082 0%, #ffb300 100%)";
+        }
+        indexSequenceur = pasRepriseLecture;
+        pasRepriseLecture = -1;
+        derniereMesureSuivie = 0;
+        suivreMesureLecture(Math.floor(indexSequenceur / pasParMesure) + 1);   // v1.8.10 : la vue revient sur la mesure de reprise
+        nextStepTime = audioCtx.currentTime + 0.03;
+        schedulerTimerId = setInterval(boucleScheduler, checkIntervalMs);
+        boucleScheduler();
+        demarrerChrono(true);      // reprend le chronomètre sans remise à zéro
+        demarrerStatsLecture();    // même séance de pratique si la pause a duré moins de 10 min
+    }
+
     function stopperLecture() {
         playing = false;
+        lectureEnPause = false;    // v1.8.11 : un stop annule aussi une pause en cours
+        pasRepriseLecture = -1;
         if (schedulerTimerId) {
             clearInterval(schedulerTimerId);
             schedulerTimerId = null;
@@ -13649,6 +13722,13 @@ window.anaDefinirNotation = anaDefinirNotation;
         //    l'onglet, au plus ~10 s de pratique sont perdues
         statsTicksDepuisSauvegarde++;
         if (statsTicksDepuisSauvegarde >= 10) sauvegarderStatsPratique();
+    }
+
+    // v1.8.11 : met le comptage de pratique en pause SANS archiver la séance —
+    // la reprise (demarrerStatsLecture) continue la même séance si la pause < 10 min
+    function mettreEnPauseStatsLecture() {
+        if (statsTimer) { clearInterval(statsTimer); statsTimer = null; }
+        statsDerniereActivite = Date.now();
     }
 
     function arreterStatsLecture() {

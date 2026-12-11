@@ -872,6 +872,112 @@ try {
     echec = true;
 }
 
+// 21. v1.8.11 — pause ≠ stop : ▶ met en pause sur place, ▶ reprend à la position, ⏹ ramène au début
+try {
+    await page.goto(BASE, { waitUntil: "load", timeout: 30000 });
+    await page.waitForFunction(
+        () => document.querySelector("#mesuresContainer") && document.querySelector("#mesuresContainer").children.length > 0,
+        { timeout: 15000 }
+    );
+    await page.evaluate(() => {
+        localStorage.removeItem("settingsPanelCollapsed");
+        const panel = document.getElementById("panelSettings");
+        if (panel) panel.classList.remove("is-collapsed");
+    });
+    await page.waitForTimeout(200);
+    await page.selectOption("#selectNbMesures", "4");
+    await page.waitForTimeout(700);
+    await page.evaluate(() => { changerBoucleDebut(1); changerBoucleFin(4); });
+    await page.waitForTimeout(300);
+    await page.click("#btnCountIn");
+    await page.waitForTimeout(200);
+    await page.evaluate(() => {
+        window.__scrolls = [];
+        const orig = window.scrollTo.bind(window);
+        window.scrollTo = function (...args) {
+            window.__scrolls.push(typeof args[0] === "object" ? args[0] : { top: args[1] });
+            return orig(...args);
+        };
+    });
+    await page.click("#btnPlay");
+    await page.waitForFunction(() => window.__scrolls.filter(s => s.behavior === "smooth").length >= 2, { timeout: 15000 });
+    await page.waitForTimeout(500);   // animation posée sur la mesure 2
+    const avantPause = await page.evaluate(() => ({
+        cibles: window.__scrolls.filter(s => s.behavior === "smooth").map(s => Math.round(s.top)),
+        scrollY: Math.round(window.scrollY),
+        chrono: document.getElementById("chronoDisplay").textContent,
+    }));
+    if (avantPause.cibles.length < 2) throw new Error("pas assez de calages avant la pause : " + JSON.stringify(avantPause));
+
+    await page.click("#btnPlay");     // ▶ pendant la lecture = pause sur place
+    await page.waitForTimeout(250);
+    const etatPause = await page.evaluate(() => ({
+        texte: document.getElementById("btnPlay").textContent,
+        curseur: document.querySelectorAll(".step-cell.lecture-active, [data-score-index].lecture-active").length,
+        chrono: document.getElementById("chronoDisplay").textContent,
+        scrollY: Math.round(window.scrollY),
+        nbAppels: window.__scrolls.filter(s => s.behavior === "smooth").length,
+    }));
+    if (etatPause.texte !== "▶") throw new Error("le bouton n'annonce pas la reprise après la pause : « " + etatPause.texte + " »");
+    if (etatPause.curseur < 1) throw new Error("curseur de position perdu à la pause");
+    if (etatPause.chrono === "00:00") throw new Error("chronomètre remis à zéro par la pause");
+    await page.waitForTimeout(1500);  // en pause, rien ne doit bouger
+    const pendantPause = await page.evaluate(() => ({
+        scrollY: Math.round(window.scrollY),
+        nbAppels: window.__scrolls.filter(s => s.behavior === "smooth").length,
+        chrono: document.getElementById("chronoDisplay").textContent,
+    }));
+    if (pendantPause.scrollY !== etatPause.scrollY || pendantPause.nbAppels !== etatPause.nbAppels || pendantPause.chrono !== etatPause.chrono) {
+        throw new Error("la vue ou le chrono bougent pendant la pause : " + JSON.stringify({ etatPause, pendantPause }));
+    }
+
+    await page.click("#btnPlay");     // ▶ = reprise à la position
+    // une nouvelle mesure doit arriver SANS repartir du début : cible différente
+    // du début de boucle ET de la mesure 2 (donc la mesure 3)
+    await page.waitForFunction(
+        (connus) => {
+            const lisses = window.__scrolls.filter(s => s.behavior === "smooth").map(s => Math.round(s.top));
+            return lisses.length > connus.nb && connus.valeurs.indexOf(lisses[lisses.length - 1]) === -1;
+        },
+        { nb: etatPause.nbAppels, valeurs: avantPause.cibles },
+        { timeout: 12000 }
+    );
+    const reprise = await page.evaluate(() => {
+        const lisses = window.__scrolls.filter(s => s.behavior === "smooth").map(s => Math.round(s.top));
+        return { derniereCible: lisses[lisses.length - 1] };
+    });
+    await page.waitForFunction(
+        (cible) => Math.abs(Math.round(window.scrollY) - cible) <= 10,
+        reprise.derniereCible,
+        { timeout: 5000 }
+    );
+
+    await page.click(".btn-transport-stop");   // ⏹ = stop complet
+    await page.waitForTimeout(250);
+    const apresStop = await page.evaluate(() => ({
+        chrono: document.getElementById("chronoDisplay").textContent,
+        curseur: document.querySelectorAll(".step-cell.lecture-active, [data-score-index].lecture-active").length,
+    }));
+    if (apresStop.chrono !== "00:00" || apresStop.curseur !== 0) {
+        throw new Error("le stop ne remet pas tout à zéro : " + JSON.stringify(apresStop));
+    }
+    // après un stop, la lecture repart du début de boucle
+    await page.click("#btnPlay");
+    await page.waitForFunction(() => window.__scrolls.filter(s => s.behavior === "smooth").length >= 1, { timeout: 15000 });
+    const redemarrage = await page.evaluate(() => {
+        const lisses = window.__scrolls.filter(s => s.behavior === "smooth").map(s => Math.round(s.top));
+        return lisses[lisses.length - 1];
+    });
+    if (Math.abs(redemarrage - avantPause.cibles[0]) > 10) {
+        throw new Error("après un stop, la lecture ne repart pas du début : " + redemarrage + " px (attendu ≈ " + avantPause.cibles[0] + " px)");
+    }
+    await page.evaluate(() => stopperLecture());
+    console.log("v1.8.11 OK — ▶ pause sur place (vue/curseur/chrono gelés), reprise à la position (nouvelle cible " + reprise.derniereCible + " px, début = " + avantPause.cibles[0] + " px), ⏹ remet au début (redémarrage à " + redemarrage + " px).");
+} catch (e) {
+    console.error("ÉCHEC : pause ≠ stop : " + e.message);
+    echec = true;
+}
+
 await navigateur.close();
 
 if (!boutonLecture) {
